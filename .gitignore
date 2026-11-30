@@ -1,3 +1,6 @@
 
 
 runs/**/core.weights.h5
+
+node_modules/
+dist/

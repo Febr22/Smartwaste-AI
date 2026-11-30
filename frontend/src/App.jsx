@@ -1,132 +1,72 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
+import { getHealth } from "./lib/api";
+import Overview from "./pages/Overview";
+import Classification from "./pages/Classification";
+import Comparison from "./pages/Comparison";
+import Evaluation from "./pages/Evaluation";
+import About from "./pages/About";
 
-const API = import.meta.env.VITE_API_URL || "http://localhost:8000";
-const MAX_MB = 8;
-
-const LABEL_ID = {
-  cardboard: "Kardus",
-  glass: "Kaca",
-  metal: "Logam",
-  paper: "Kertas",
-  plastic: "Plastik",
-  trash: "Residu",
-};
+const PAGES = [
+  { id: "overview", label: "Overview", C: Overview },
+  { id: "classification", label: "Classification", C: Classification },
+  { id: "comparison", label: "Model Comparison", C: Comparison },
+  { id: "evaluation", label: "Model Evaluation", C: Evaluation },
+  { id: "about", label: "About Model", C: About },
+];
 
 export default function App() {
-  const [models, setModels] = useState([]);
-  const [model, setModel] = useState("");
-  const [file, setFile] = useState(null);
-  const [preview, setPreview] = useState(null);
-  const [result, setResult] = useState(null);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState("");
-  const [drag, setDrag] = useState(false);
-  const inputRef = useRef(null);
+  const [page, setPage] = useState("overview");
+  const [online, setOnline] = useState(null);
 
   useEffect(() => {
-    fetch(`${API}/models`)
-      .then((r) => r.json())
-      .then((d) => {
-        setModels(d.models);
-        setModel(d.default);
-      })
-      .catch(() => setError("Tidak dapat terhubung ke API. Pastikan backend berjalan."));
+    getHealth().then(() => setOnline(true)).catch(() => setOnline(false));
   }, []);
 
-  useEffect(() => () => preview && URL.revokeObjectURL(preview), [preview]);
-
-  function pick(f) {
-    setError("");
-    setResult(null);
-    if (!f) return;
-    if (!["image/jpeg", "image/png", "image/webp"].includes(f.type)) {
-      setError("Format harus JPG, PNG, atau WEBP.");
-      return;
-    }
-    if (f.size > MAX_MB * 1024 * 1024) {
-      setError(`Ukuran file maksimal ${MAX_MB} MB.`);
-      return;
-    }
-    setFile(f);
-    setPreview(URL.createObjectURL(f));
-  }
-
-  async function classify() {
-    if (!file) return;
-    setLoading(true);
-    setError("");
-    const t0 = performance.now();
-    try {
-      const fd = new FormData();
-      fd.append("file", file);
-      const r = await fetch(`${API}/predict?model=${model}`, { method: "POST", body: fd });
-      const body = await r.json();
-      if (!r.ok) throw new Error(body.detail || "Terjadi kesalahan.");
-      body.roundtrip_ms = Math.round(performance.now() - t0);
-      setResult(body);
-    } catch (e) {
-      setError(e.message);
-    } finally {
-      setLoading(false);
-    }
-  }
-
-  const rows = result ? Object.entries(result.probabilities).slice(0, 3) : [];
+  const Current = PAGES.find((p) => p.id === page).C;
 
   return (
-    <main className="wrap">
-      <header>
-        <h1>Smartwaste-AI</h1>
-        <p>Unggah foto sampah tunggal untuk mengetahui jenisnya.</p>
-      </header>
+    <div className="relative min-h-screen overflow-x-hidden md:flex">
+      <div
+        aria-hidden
+        className="pointer-events-none fixed -right-24 -top-24 h-80 w-80 animate-float-slow rounded-full bg-lime/40 blur-3xl"
+      />
+      <div
+        aria-hidden
+        className="pointer-events-none fixed -bottom-32 left-1/3 h-72 w-72 animate-float rounded-full bg-lime/30 blur-3xl"
+      />
 
-      <section className="card">
-        <div
-          className={`drop ${drag ? "drag" : ""}`}
-          onClick={() => inputRef.current?.click()}
-          onDragOver={(e) => { e.preventDefault(); setDrag(true); }}
-          onDragLeave={() => setDrag(false)}
-          onDrop={(e) => { e.preventDefault(); setDrag(false); pick(e.dataTransfer.files[0]); }}
-        >
-          {preview ? <img src={preview} alt="pratinjau" /> : <span>Klik atau seret gambar ke sini</span>}
-          <input ref={inputRef} type="file" accept="image/jpeg,image/png,image/webp" hidden
-                 onChange={(e) => pick(e.target.files[0])} />
-        </div>
-
-        <div className="row">
-          <label>
-            Model
-            <select value={model} onChange={(e) => setModel(e.target.value)}>
-              {models.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
-            </select>
-          </label>
-          <button onClick={classify} disabled={!file || loading}>
-            {loading ? "Memproses..." : "Klasifikasikan"}
-          </button>
-        </div>
-
-        {error && <p className="error">{error}</p>}
-      </section>
-
-      {result && (
-        <section className="card">
-          <h2>
-            {LABEL_ID[result.prediction] || result.prediction}{" "}
-            <small>({result.prediction})</small>
-          </h2>
-          <p className="muted">
-            Keyakinan {(result.confidence * 100).toFixed(1)}% · inferensi {result.inference_ms} ms ·
-            total {result.roundtrip_ms} ms
-          </p>
-          {rows.map(([name, p]) => (
-            <div className="bar" key={name}>
-              <span>{LABEL_ID[name] || name}</span>
-              <div><i style={{ width: `${p * 100}%` }} /></div>
-              <b>{(p * 100).toFixed(1)}%</b>
-            </div>
+      <aside className="relative z-10 border-b-2 border-ink bg-white p-4 md:sticky md:top-0 md:h-screen md:w-64 md:shrink-0 md:border-b-0 md:border-r-2">
+        <img src="/logo.webp" alt="Smart Waste" className="mx-auto h-16 w-auto md:h-24" />
+        <nav className="mt-4 flex gap-2 overflow-x-auto pb-1 md:flex-col">
+          {PAGES.map((p) => (
+            <button
+              key={p.id}
+              onClick={() => setPage(p.id)}
+              className={`whitespace-nowrap rounded-xl border-2 px-3 py-2 text-left text-sm font-semibold transition ${
+                page === p.id
+                  ? "border-ink bg-lime"
+                  : "border-transparent hover:border-ink hover:bg-lime-soft"
+              }`}
+            >
+              {p.label}
+            </button>
           ))}
-        </section>
-      )}
-    </main>
+        </nav>
+        <p className="mt-4 flex items-center gap-2 text-xs font-semibold text-ink-soft">
+          <span
+            className={`h-2.5 w-2.5 rounded-full ${
+              online ? "animate-pulse bg-leaf" : online === false ? "bg-red-500" : "bg-ink-soft"
+            }`}
+          />
+          {online === null ? "Memeriksa API" : online ? "API terhubung" : "API tidak terhubung"}
+        </p>
+      </aside>
+
+      <main className="relative z-10 mx-auto w-full max-w-5xl p-4 md:p-8">
+        <div key={page}>
+          <Current go={setPage} />
+        </div>
+      </main>
+    </div>
   );
 }
